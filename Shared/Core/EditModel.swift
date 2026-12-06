@@ -169,6 +169,14 @@ public struct EditProject: Codable, Equatable, Sendable {
     public var format: OutputFormat = .vertical
     /// Set by AI Re-edit: hook ideas, voiceover script and the summary of what changed.
     public var ai: AIResult? = nil
+    /// Outfit Color (optional in the saved file so projects from older versions still open).
+    public var outfitData: OutfitSettings? = nil
+
+    /// Clothing recolor settings.
+    public var outfit: OutfitSettings {
+        get { outfitData ?? OutfitSettings() }
+        set { outfitData = newValue }
+    }
 
     public static let minSegment: Double = 0.2
     public static let speedRange: ClosedRange<Double> = 0.5...2.0
