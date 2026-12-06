@@ -73,6 +73,18 @@ final class EditorModel: ObservableObject {
     @Published var showExport = false
     @Published private(set) var undoCount = 0
 
+    // AI Re-edit
+    @Published var aiSteps: [AIStepState] = []
+    @Published var aiRunning = false
+    @Published var showAI = false
+    @Published var aiSummary: [String] = []
+    @Published var aiNotes: [String] = []
+    @Published var aiEngineUsed: String?
+    @Published var showSettings = false
+    @Published var aiSettings = AISettings.load() {
+        didSet { aiSettings.save() }
+    }
+
     let player = AVPlayer()
     private var undoStack: [EditProject] = []
     private var rebuildTask: Task<Void, Never>?
