@@ -73,6 +73,11 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" "$APP/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :NSPhotoLibraryAddUsageDescription" "$APP/Info.plist"
           echo "Version: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist") ($(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Info.plist"))"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" | grep -qx 1.1.0
+          if otool -L "$APP/ReCut" | grep -q FoundationModels; then
+            otool -l "$APP/ReCut" | grep -B3 "FoundationModels.framework" | grep -q LC_LOAD_WEAK_DYLIB || { echo "FoundationModels must be weak-linked for iOS 16-25"; exit 1; }
+            echo "FoundationModels is weak-linked"
+          fi
           ls -la "$APP"
 
       - name: Package IPA
