@@ -167,6 +167,8 @@ public struct EditProject: Codable, Equatable, Sendable {
     public var reframe = Reframe()
     public var look = Look()
     public var format: OutputFormat = .vertical
+    /// Set by AI Re-edit: hook ideas, voiceover script and the summary of what changed.
+    public var ai: AIResult? = nil
 
     public static let minSegment: Double = 0.2
     public static let speedRange: ClosedRange<Double> = 0.5...2.0
