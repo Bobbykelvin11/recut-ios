@@ -17,5 +17,18 @@ Everything runs on the iPhone (AVFoundation, Core Image, Core Text, Apple Speech
 
 Every change is visible or audible. ReCut has no hidden frames, invisible noise or other tricks.
 
+## AI Re-edit (1.1)
+One tap does it all, then lands in the normal editor (one Undo reverts everything):
+1. On-device captions (Apple Speech).
+2. Dead-air removal from audio levels (Settings: silence level, minimum pause; a 0.25 s natural gap is kept).
+3. Best opening: scores loudness, speech, motion (frame differencing) and faces/saliency (Vision) and moves the strongest 2-4 s to the front.
+4. Hook line plus 3 tap-to-swap alternatives, written from the transcript.
+5. Look and gentle reframe from brightness/saturation and face position (face kept in frame for 9:16).
+6. Voiceover script sized to the new length, shown as a teleprompter in the recorder; suggests replacing the original sound when there is little speech.
+7. Summary card of every change and which engine wrote the text.
+
+Writing engines, in order: Apple Foundation Models (on device, iOS 26+ with Apple Intelligence), your own free Groq key
+(llama-3.3-70b-versatile, then llama-3.1-8b-instant; key kept in the Keychain; only transcript text is sent), then offline templates.
+
 ## Build
 GitHub Actions (macos-15): `swift test` for the core, then XcodeGen + `xcodebuild archive CODE_SIGNING_ALLOWED=NO`, packaged as an unsigned `ReCut.ipa` artifact for Sideloadly / AltStore. One target, one App ID, no extensions, no App Groups.

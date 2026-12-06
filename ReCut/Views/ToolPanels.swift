@@ -205,6 +205,7 @@ struct HookPanel: View {
             TextField("Hook text", text: model.bind(\.hook.text, ""))
                 .textFieldStyle(.roundedBorder)
             HookSuggestions(text: model.bind(\.hook.text, ""))
+            HookIdeas()
             StylePicker(style: model.bind(\.hook.style, .bold))
             LabeledSlider(title: "Length", valueText: String(format: "%.1f s", model.project?.hook.duration ?? 2.5),
                           value: model.bind(\.hook.duration, 2.5), range: 1.0...4.0, step: 0.1)
@@ -255,6 +256,18 @@ struct SoundPanel: View {
 
             Divider()
             PanelTitle(title: "Voiceover", detail: "Talk over your video. The preview plays muted from the start while you record.")
+            if let ai = model.project?.ai, !ai.script.isEmpty {
+                Teleprompter(script: ai.script, big: model.recording)
+                if ai.suggestReplaceSound && audio.keepOriginal {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("AI suggestion: replace the original sound with your voiceover or new music.")
+                            .font(.caption)
+                        Button("Turn Off Original Sound") { model.project?.audio.keepOriginal = false }
+                            .buttonStyle(.bordered)
+                            .font(.caption)
+                    }
+                }
+            }
             if model.recording {
                 Button(role: .destructive) { model.stopVoiceover() } label: {
                     Label("Stop Recording", systemImage: "stop.circle.fill")
@@ -432,5 +445,28 @@ struct LookPanel: View {
                               value: model.bind(\.look.intensity, 0.8), range: 0...1)
             }
         }
+    }
+}
+
+/// The AI voiceover script, shown large while recording.
+struct Teleprompter: View {
+    let script: String
+    let big: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Script (read this while recording)", systemImage: "text.alignleft")
+                .font(.caption.bold())
+                .foregroundStyle(.secondary)
+            ScrollView {
+                Text(script)
+                    .font(big ? .title2.weight(.semibold) : .body)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .frame(maxHeight: big ? 220 : 120)
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
     }
 }

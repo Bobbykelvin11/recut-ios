@@ -10,6 +10,7 @@ struct EditorView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 PreviewArea()
+                AIButtonRow()
                 ControlBar(showQuick: $showQuick)
                 ToolTabs()
                 Divider()
@@ -24,7 +25,10 @@ struct EditorView: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     Button("New") { confirmNew = true }
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Button { model.showSettings = true } label: {
+                        Image(systemName: "gearshape")
+                    }
                     Button { model.export() } label: {
                         Text("Export").bold()
                     }
@@ -35,6 +39,8 @@ struct EditorView: View {
             }
             .sheet(isPresented: $showQuick) { QuickReEditSheet() }
             .sheet(isPresented: $model.showExport) { ExportSheet() }
+            .sheet(isPresented: $model.showAI) { AISheet() }
+            .sheet(isPresented: $model.showSettings) { SettingsView() }
         }
     }
 }
@@ -84,10 +90,10 @@ struct ControlBar: View {
                 Label("Quick Re-edit", systemImage: "wand.and.stars")
                     .font(.subheadline.bold())
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.bordered)
         }
         .padding(.horizontal)
-        .padding(.vertical, 8)
+        .padding(.vertical, 6)
     }
 }
 
@@ -188,5 +194,34 @@ struct HookSuggestions: View {
                 }
             }
         }
+    }
+}
+
+struct AIButtonRow: View {
+    @EnvironmentObject var model: EditorModel
+
+    var body: some View {
+        Button { model.runAIReEdit() } label: {
+            HStack(spacing: 8) {
+                if model.aiRunning {
+                    ProgressView().tint(.white)
+                } else {
+                    Image(systemName: "sparkles")
+                }
+                Text(model.aiRunning ? "AI is editing..." : "AI Re-edit")
+                    .font(.headline)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(
+                LinearGradient(colors: [Color(red: 1, green: 0.32, blue: 0.43), Color(red: 0.47, green: 0.16, blue: 0.86)],
+                               startPoint: .leading, endPoint: .trailing),
+                in: RoundedRectangle(cornerRadius: 14)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(model.aiRunning || model.recording)
+        .padding(.horizontal)
+        .padding(.top, 8)
     }
 }
