@@ -65,8 +65,8 @@ public enum CompositionBuilder {
             cursor = CMTimeAdd(cursor, range.duration)
         }
         if cursor.seconds < 0.05 { throw BuildError.emptyEdit }
-        if let compAudio, !audioInserted {
-            composition.removeTrack(compAudio)
+        if let unused = compAudio, !audioInserted {
+            composition.removeTrack(unused)
             compAudio = nil
         }
 
