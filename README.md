@@ -30,5 +30,16 @@ One tap does it all, then lands in the normal editor (one Undo reverts everythin
 Writing engines, in order: Apple Foundation Models (on device, iOS 26+ with Apple Intelligence), your own free Groq key
 (llama-3.3-70b-versatile, then llama-3.1-8b-instant; key kept in the Keychain; only transcript text is sent), then offline templates.
 
+## Outfit Color (1.2)
+Change the color of your clothes, for example a black shirt to white, with the shading and folds kept.
+1. Pause on a frame where the clothes are clearly visible, open **Outfit**, tap **Tap Your Clothing**, then tap the clothes in the preview.
+2. Pick White, Black, Red, Blue, Green, Navy, Gray, Beige, or any custom color. Adjust Strength and Color Range. Add a second item (for example pants) with its own color.
+3. **Show Selection** tints what will change; **Before / After Split** shows the original on the left half.
+4. Export quality: **Best (slower)** by default, or Preview (fast).
+
+How it works (all on device): Vision person segmentation (accurate at export) minus the face/hair area and skin tones, intersected with a soft Lab color match around the tapped color; morphological cleanup; an edge-aware guided filter driven by frame luminance for soft edges without halos; at Best quality the previous mask is carried forward with Vision optical flow and blended with the new one so edges stay steady. The recolor is one affine color matrix in gamma space: lightness is remapped onto the new color's range (dark to light widens it, capped below pure white so highlights are not blown out; light to dark compresses it), so folds, highlights, shadows and grain keep their order and relative strength, and white/gray/black targets are tinted toward the scene's average light.
+
+Works best with solid-colored clothes and good lighting. Patterns, logos, and clothes close in color to the background, skin, or hair may not separate cleanly.
+
 ## Build
 GitHub Actions (macos-15): `swift test` for the core, then XcodeGen + `xcodebuild archive CODE_SIGNING_ALLOWED=NO`, packaged as an unsigned `ReCut.ipa` artifact for Sideloadly / AltStore. One target, one App ID, no extensions, no App Groups.
