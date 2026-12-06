@@ -24,25 +24,62 @@ public final class OverlayImage: @unchecked Sendable {
     }
 }
 
+/// Upright-frame geometry and clothing recolor for one render.
+public struct OutfitStage: @unchecked Sendable {
+    public let recipe: OutfitRecipe
+    /// Raw buffer -> upright frame, and upright frame -> output frame (their product is the plain `ciTransform`).
+    public let orientCI: CGAffineTransform
+    public let reframeCI: CGAffineTransform
+    public let orientedSize: CGSize
+    /// Preview only: left half shows the original.
+    public let compare: Bool
+
+    public init(recipe: OutfitRecipe, orientCI: CGAffineTransform, reframeCI: CGAffineTransform, orientedSize: CGSize, compare: Bool) {
+        self.recipe = recipe
+        self.orientCI = orientCI
+        self.reframeCI = reframeCI
+        self.orientedSize = orientedSize
+        self.compare = compare
+    }
+}
+
 /// Everything the compositor needs to draw one frame.
 public final class RenderRecipe: @unchecked Sendable {
     public let renderSize: CGSize
     public let ciTransform: CGAffineTransform
     public let look: Look
     public let overlays: [OverlayImage]
+    public let outfit: OutfitStage?
 
-    public init(renderSize: CGSize, ciTransform: CGAffineTransform, look: Look, overlays: [OverlayImage]) {
+    public init(renderSize: CGSize, ciTransform: CGAffineTransform, look: Look, overlays: [OverlayImage], outfit: OutfitStage? = nil) {
         self.renderSize = renderSize
         self.ciTransform = ciTransform
         self.look = look
         self.overlays = overlays
+        self.outfit = outfit
     }
 
     /// Draws the output frame for `time` (finished-video seconds) from one source frame.
-    public func compose(source: CIImage, time: Double) -> CIImage {
+    /// With Outfit Color on, `processor` recolors the clothes in the upright frame before reframing.
+    public func compose(source: CIImage, time: Double, processor: OutfitProcessor? = nil, context: CIContext? = nil) -> CIImage {
         let frame = CGRect(origin: .zero, size: renderSize)
         let black = CIImage(color: CIColor(red: 0, green: 0, blue: 0)).cropped(to: frame)
-        var image = source.transformed(by: ciTransform).cropped(to: frame).composited(over: black)
+        var image: CIImage
+        if let stage = outfit, let processor, let context, !source.extent.isEmpty, !source.extent.isInfinite {
+            let upRect = CGRect(origin: .zero, size: stage.orientedSize)
+            let up = source.transformed(by: stage.orientCI).cropped(to: upRect)
+            let recolored = processor.process(up, time: time, context: context)
+            image = recolored.transformed(by: stage.reframeCI).cropped(to: frame).composited(over: black)
+            if stage.compare {
+                let half = CGRect(x: 0, y: 0, width: (renderSize.width / 2).rounded(), height: renderSize.height)
+                let before = up.transformed(by: stage.reframeCI).cropped(to: half).composited(over: black.cropped(to: half))
+                image = before.composited(over: image)
+                let line = CGRect(x: half.maxX - 1.5, y: 0, width: 3, height: renderSize.height)
+                image = CIImage(color: CIColor(red: 1, green: 1, blue: 1)).cropped(to: line).composited(over: image)
+            }
+        } else {
+            image = source.transformed(by: ciTransform).cropped(to: frame).composited(over: black)
+        }
         image = LookRenderer.apply(look, to: image).cropped(to: frame)
         for item in overlays {
             let state: TextAnimation.State
@@ -114,6 +151,8 @@ public final class ReCutCompositor: NSObject, AVVideoCompositing, @unchecked Sen
         [kCVPixelBufferPixelFormatTypeKey as String: [kCVPixelFormatType_32BGRA]]
     }
 
+    private var processor: OutfitProcessor?
+
     public func renderContextChanged(_ newRenderContext: AVVideoCompositionRenderContext) {}
 
     public func startRequest(_ request: AVAsynchronousVideoCompositionRequest) {
@@ -135,7 +174,14 @@ public final class ReCutCompositor: NSObject, AVVideoCompositing, @unchecked Sen
                 } else {
                     source = CIImage.empty()   // a gap in the video: draw black (plus any text)
                 }
-                let image = recipe.compose(source: source, time: time)
+                var outfitProcessor: OutfitProcessor? = nil
+                if let stage = recipe.outfit {
+                    if processor == nil || processor?.recipe !== stage.recipe {
+                        processor = OutfitProcessor(recipe: stage.recipe)
+                    }
+                    outfitProcessor = processor
+                }
+                let image = recipe.compose(source: source, time: time, processor: outfitProcessor, context: context)
                 context.render(image, to: out, bounds: CGRect(origin: .zero, size: recipe.renderSize), colorSpace: colorSpace)
                 request.finish(withComposedVideoFrame: out)
             }

@@ -109,6 +109,10 @@ public enum ExportPlan {
         if p.reframe.zoom > 1.01 { out.append("Reframed: \(num(p.reframe.zoom))x zoom") }
         if p.reframe.mirror { out.append("Mirrored") }
         if p.look.filter != .none { out.append("Look: \(p.look.filter.label) \(Int((p.look.intensity * 100).rounded()))%") }
+        for item in p.outfit.items where item.strength > 0.01 {
+            let pct = item.strength < 0.995 ? " \(Int((item.strength * 100).rounded()))%" : ""
+            out.append("Outfit color: \(item.name) → \(item.targetName)\(pct)")
+        }
         out.append("Format: \(p.format.label)")
         return out
     }

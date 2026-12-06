@@ -30,7 +30,19 @@ public enum CompositionBuilder {
 
     static func cm(_ s: Double) -> CMTime { CMTime(seconds: s, preferredTimescale: timescale) }
 
-    public static func build(_ project: EditProject) async throws -> BuiltComposition {
+    /// Preview-only Outfit Color options (the export always uses the project's export quality and no overlays).
+    public struct PreviewOptions: Sendable, Equatable {
+        public var outfitQuality: OutfitQuality = .fast
+        public var showMask = false
+        public var compare = false
+        public init(outfitQuality: OutfitQuality = .fast, showMask: Bool = false, compare: Bool = false) {
+            self.outfitQuality = outfitQuality
+            self.showMask = showMask
+            self.compare = compare
+        }
+    }
+
+    public static func build(_ project: EditProject, preview: PreviewOptions? = nil) async throws -> BuiltComposition {
         let asset = AVURLAsset(url: project.sourceURL)
         guard let videoTrack = try await asset.loadTracks(withMediaType: .video).first else { throw BuildError.noVideoTrack }
         let (natural, preferred, trackRange) = try await videoTrack.load(.naturalSize, .preferredTransform, .timeRange)
@@ -137,7 +149,8 @@ public enum CompositionBuilder {
         let topLeft = ReframeMath.transform(natural: natural, preferred: preferred, render: renderSize, reframe: project.reframe)
         let ciTransform = ReframeMath.coreImageTransform(topLeft, sourceHeight: natural.height, renderHeight: renderSize.height)
         let recipe = RenderRecipe(renderSize: renderSize, ciTransform: ciTransform, look: project.look,
-                                  overlays: overlayImages(project, renderSize: renderSize))
+                                  overlays: overlayImages(project, renderSize: renderSize),
+                                  outfit: outfitStage(project, natural: natural, preferred: preferred, render: renderSize, preview: preview))
 
         let videoComposition = AVMutableVideoComposition()
         videoComposition.customVideoCompositorClass = ReCutCompositor.self
@@ -150,6 +163,19 @@ public enum CompositionBuilder {
 
         return BuiltComposition(composition: composition, videoComposition: videoComposition, audioMix: audioMix,
                                 renderSize: renderSize, duration: outSeconds)
+    }
+
+    static func outfitStage(_ project: EditProject, natural: CGSize, preferred: CGAffineTransform, render: CGSize,
+                            preview: PreviewOptions?) -> OutfitStage? {
+        let items = project.outfit.items.filter { $0.strength > 0.01 }
+        if items.isEmpty { return nil }
+        let quality = preview?.outfitQuality ?? project.outfit.exportQuality
+        let recipe = OutfitRecipe(items: items, quality: quality, showMask: preview?.showMask ?? false)
+        let oriented = ReframeMath.orientedSize(natural: natural, preferred: preferred)
+        return OutfitStage(recipe: recipe,
+                           orientCI: OutfitGeometry.orientCI(natural: natural, preferred: preferred),
+                           reframeCI: OutfitGeometry.reframeCI(oriented: oriented, render: render, reframe: project.reframe),
+                           orientedSize: oriented, compare: preview?.compare ?? false)
     }
 
     /// Draws the hook, captions and text overlays once, sized for the output frame.
