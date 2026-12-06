@@ -5,7 +5,7 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 enum Tool: String, CaseIterable, Identifiable {
-    case cut, opening, hook, sound, captions, text, reframe, look
+    case cut, opening, hook, sound, captions, text, reframe, look, outfit
 
     var id: String { rawValue }
 
@@ -19,6 +19,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .text: return "Text"
         case .reframe: return "Reframe"
         case .look: return "Look"
+        case .outfit: return "Outfit"
         }
     }
 
@@ -32,6 +33,7 @@ enum Tool: String, CaseIterable, Identifiable {
         case .text: return "character.textbox"
         case .reframe: return "crop"
         case .look: return "camera.filters"
+        case .outfit: return "tshirt"
         }
     }
 }
@@ -60,7 +62,9 @@ final class EditorModel: ObservableObject {
             if project != oldValue { scheduleRebuild() }
         }
     }
-    @Published var tool: Tool = .cut
+    @Published var tool: Tool = .cut {
+        didSet { if tool != .outfit { outfitPicking = false } }
+    }
     @Published var importing = false
     @Published var alert: String?
     @Published var currentTime: Double = 0
@@ -83,6 +87,19 @@ final class EditorModel: ObservableObject {
     @Published var showSettings = false
     @Published var aiSettings = AISettings.load() {
         didSet { aiSettings.save() }
+    }
+
+    // Outfit Color
+    @Published var outfitPicking = false
+    /// Output frame size of the current preview (used to shape the preview and map taps).
+    @Published var renderSize: CGSize?
+    @Published var outfitBusy = false
+    @Published var outfitStatus: String?
+    @Published var outfitShowMask = false {
+        didSet { if outfitShowMask != oldValue { scheduleRebuild() } }
+    }
+    @Published var outfitCompare = false {
+        didSet { if outfitCompare != oldValue { scheduleRebuild() } }
     }
 
     let player = AVPlayer()
@@ -260,7 +277,7 @@ final class EditorModel: ObservableObject {
 
     // MARK: Preview
 
-    private func scheduleRebuild() {
+    func scheduleRebuild() {
         rebuildTask?.cancel()
         guard let p = project else { return }
         rebuildTask = Task { [weak self] in
@@ -272,8 +289,10 @@ final class EditorModel: ObservableObject {
 
     private func rebuild(_ p: EditProject) async {
         do {
-            let built = try await CompositionBuilder.build(p)
+            let options = CompositionBuilder.PreviewOptions(outfitQuality: .fast, showMask: outfitShowMask, compare: outfitCompare)
+            let built = try await CompositionBuilder.build(p, preview: options)
             if Task.isCancelled { return }
+            renderSize = built.renderSize
             let item = AVPlayerItem(asset: built.composition)
             item.videoComposition = built.videoComposition
             item.audioMix = built.audioMix
@@ -294,6 +313,59 @@ final class EditorModel: ObservableObject {
             if let img = await Thumbnails.image(p.sourceURL, at: seg.start + min(0.3, seg.duration / 2)) {
                 thumbnails[seg.id] = img
             }
+        }
+    }
+
+    // MARK: Outfit Color
+
+    func startOutfitPick() {
+        guard (project?.outfit.items.count ?? 0) < OutfitSettings.maxItems else {
+            outfitStatus = "You can change up to \(OutfitSettings.maxItems) items. Remove one to pick another."
+            return
+        }
+        player.pause()
+        outfitPicking = true
+        outfitStatus = "Tap the clothing in the preview."
+    }
+
+    /// `point` is normalized in the preview frame (0...1, top-left origin).
+    func pickOutfit(at point: CGPoint) {
+        guard let p = project, outfitPicking, !outfitBusy else { return }
+        outfitPicking = false
+        outfitBusy = true
+        outfitStatus = "Finding the clothing..."
+        let time = currentTime
+        Task {
+            defer { outfitBusy = false }
+            do {
+                let item = try await OutfitSeeder.seed(project: p, outputTime: time, renderPoint: point)
+                edit { $0.outfit.items.append(item) }
+                outfitStatus = "Found it. Pick a new color below. Turn on Show Selection to check what will change."
+            } catch {
+                outfitStatus = error.localizedDescription
+            }
+        }
+    }
+
+    func outfitItem<T>(_ id: UUID, _ kp: WritableKeyPath<OutfitItem, T>, _ fallback: T) -> Binding<T> {
+        Binding(get: { self.project?.outfit.items.first(where: { $0.id == id })?[keyPath: kp] ?? fallback },
+                set: { v in
+                    guard let i = self.project?.outfit.items.firstIndex(where: { $0.id == id }) else { return }
+                    self.project?.outfit.items[i][keyPath: kp] = v
+                })
+    }
+
+    func setOutfitColor(_ id: UUID, color: RGBColor, name: String) {
+        guard let i = project?.outfit.items.firstIndex(where: { $0.id == id }) else { return }
+        project?.outfit.items[i].target = color
+        project?.outfit.items[i].targetName = name
+    }
+
+    func removeOutfitItem(_ id: UUID) {
+        edit { $0.outfit.items.removeAll { $0.id == id } }
+        if project?.outfit.items.isEmpty == true {
+            outfitShowMask = false
+            outfitCompare = false
         }
     }
 

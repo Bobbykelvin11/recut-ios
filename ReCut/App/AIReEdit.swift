@@ -245,6 +245,10 @@ extension EditorModel {
                 summary.append("Look: " + lookText)
             }
 
+            for item in p.outfit.items {
+                summary.append("Outfit color kept: \(item.name) → \(item.targetName)")
+            }
+
             // 6. Voiceover script
             let script = result.writing.script
             let wordCount = script.split(whereSeparator: { $0.isWhitespace }).count

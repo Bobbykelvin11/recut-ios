@@ -50,6 +50,7 @@ struct PreviewArea: View {
 
     var aspect: CGFloat {
         guard let p = model.project else { return 9.0 / 16.0 }
+        if let r = model.renderSize, r.height > 0 { return r.width / r.height }
         let s = p.format.renderSize(source: CGSize(width: 1080, height: 1920))
         return s.width / max(1, s.height)
     }
@@ -57,6 +58,30 @@ struct PreviewArea: View {
     var body: some View {
         VideoPlayer(player: model.player)
             .aspectRatio(aspect, contentMode: .fit)
+            .overlay {
+                if model.outfitPicking {
+                    GeometryReader { geo in
+                        Color.black.opacity(0.18)
+                            .contentShape(Rectangle())
+                            .onTapGesture(coordinateSpace: .local) { loc in
+                                let w = max(1, geo.size.width)
+                                let h = max(1, geo.size.height)
+                                model.pickOutfit(at: CGPoint(x: loc.x / w, y: loc.y / h))
+                            }
+                            .overlay {
+                                Label("Tap your clothing", systemImage: "hand.tap")
+                                    .font(.callout.bold())
+                                    .padding(.horizontal, 12)
+                                    .padding(.vertical, 8)
+                                    .background(.ultraThinMaterial, in: Capsule())
+                                    .allowsHitTesting(false)
+                            }
+                    }
+                }
+                if model.outfitBusy {
+                    ProgressView().controlSize(.large).tint(.white)
+                }
+            }
             .frame(maxWidth: .infinity)
             .frame(height: 330)
             .background(Color.black)
@@ -136,6 +161,7 @@ struct ToolPanel: View {
         case .text: TextPanel()
         case .reframe: ReframePanel()
         case .look: LookPanel()
+        case .outfit: OutfitPanel()
         }
     }
 }
